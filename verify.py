@@ -88,15 +88,68 @@ def verify(directory, manifest, compare=None):
     return meta
 
 
+def verify_supplement(directory, primary, compare):
+    """Validate archived trial summaries. Full traces need a simulation replay."""
+    from offset import CONDITIONS, MODELS, files
+    other = json.loads((directory/"offset-draw.json").read_text(encoding="utf-8"))
+    seeds = other["seeds"]
+    require(other["sha256"] == files(), "offset snapshot")
+    require(len(seeds) == len(set(seeds)) == 100 and all(
+        type(s) is int and 2**31 <= s < 2**32 for s in seeds), "new offset cases")
+    groups = {
+        "offset": [(name, v, bias, drift, s) for name, (bias, drift) in CONDITIONS.items()
+                   for v in MODELS for s in seeds],
+        "exploratory": [(name, "V3", bias, 0., s) for name, bias in
+                        (("no_push", 0.), ("ahead_10cm", .10), ("ahead_15cm", .15))
+                        for s in primary["primary"]],
+    }
+    for filename, expected in groups.items():
+        rows = read_rows(directory/(filename+".csv"))
+        require(len(rows) == len(expected), filename+" size")
+        for row, (condition, version, bias, drift, seed) in zip(rows, expected):
+            require(row["condition"] == condition, "condition order")
+            case = asdict(draw(seed))
+            if condition == "no_push":
+                case["push_N"] = 0.
+            require(all(row[k] == str(v) for k,v in case.items()), "case assignment")
+            if filename == "offset":
+                require(row["version"] == version and float(row["bias_m"]) == bias
+                        and float(row["drift_m_s"]) == drift, "offset inputs")
+            else:
+                require(float(row["bias_x_m"]) == bias, "probe bias")
+            require(math.isclose(math.hypot(float(row["end_x"])-2, float(row["end_y"])),
+                                 float(row["end_dist"]), abs_tol=1e-10), "end distance")
+            vals = [float(row[k]) for k in ("z_min", "tilt_max", "hold_dist", "hold_yaw", "hold_speed")]
+            require(all(map(math.isfinite, vals)), "score finite")
+            failed = [vals[0]<.18, vals[1]>40, vals[2]>.15, vals[3]>12, vals[4]>.10]
+            names = ("height", "tilt", "distance", "yaw", "speed")
+            reason = "+".join(name for name, fail in zip(names, failed) if fail)
+            require((row["ok"], row["failure"]) == (str(not reason), reason), "summary verdict")
+            if condition == "plus15" and seed == seeds[0]:
+                with np.load(directory/"offset-first.npz", allow_pickle=False) as f:
+                    state, tau = f[version+"_states"], f[version+"_torques"]
+                    digest = hashlib.sha256(state.astype("<f8").tobytes() + tau.astype("<f8").tobytes())
+                    require(digest.hexdigest() == row["trace_sha256"], "offset demonstration")
+                    check_track(state[:, [0,1,2,3,4,5,6,19,20]], row)
+        if compare:
+            require(rows == read_rows(compare/(filename+".csv")), filename+" exact replay")
+        print(f"{filename}: {len(rows)} summaries match case assignments and thresholds")
+    return other
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", nargs="?", type=Path, default=ROOT/"results")
     parser.add_argument("--manifest", type=Path, default=ROOT/"results/draw.json")
     parser.add_argument("--git", action="store_true", help="Check files against the frozen Git objects")
+    parser.add_argument("--extended", action="store_true", help="Include post-hoc and V4 diagnostics")
     parser.add_argument("--compare", type=Path, help="Require exact CSV and trace hash match with a replay")
     args = parser.parse_args()
     meta = verify(args.directory, args.manifest, args.compare)
-    if args.git:
+    snapshots = [meta]
+    if args.extended:
+        snapshots.append(verify_supplement(args.directory, meta, args.compare))
+    for meta in snapshots if args.git else []:
         rev = meta["freeze"]
         require(len(rev)==40 and set(rev) <= set("0123456789abcdef"), "commit ID")
         for name, sha in meta["sha256"].items():

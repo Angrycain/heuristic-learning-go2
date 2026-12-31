@@ -112,10 +112,10 @@ def diagnostic(folder, main):
 def follow_up(folder, main_draw):
     meta = json.loads((folder / "offset-draw.json").read_text(encoding="utf-8"))
     expected = list(map(str, meta["seeds"]))
-    if len(set(expected)) != 100 or set(meta["seeds"]) & set(main_draw["primary"] + main_draw["stress"]):
+    if len(expected) != 100 or len(set(expected)) != 100 or set(meta["seeds"]) & set(main_draw["primary"] + main_draw["stress"]):
         raise ValueError("Follow-up requires a fresh sample")
     trials = read(folder / "offset.csv")
-    rows = []
+    rows, totals = [], {}
     for condition, label in (("clean", "理想定位"), ("plus15", "固定多报 15 cm"),
                              ("minus15", "固定少报 15 cm"), ("drift", "每秒累积 +2.5 cm")):
         cells = []
@@ -125,6 +125,7 @@ def follow_up(folder, main_draw):
                 raise ValueError("Incomplete follow-up record")
             center = median(float(r["end_dist"]) for r in subset) * 100
             passes = sum(r["ok"] == "True" for r in subset)
+            totals[condition, version] = passes
             style = "ok" if passes >= 90 else "fail"
             cells.append(f'<td class="{style}">{passes}/100<small>{center:.2f} cm</small></td>')
         rows.append(f'<tr><th>{label}</th>{"".join(cells)}</tr>')
@@ -135,7 +136,7 @@ def follow_up(folder, main_draw):
 <div class="split" style="margin-top:24px">
 <div><h3>只改控制器收到的前进距离</h3>
 <p>V4 记住第一次读数。之后每次都减去它，再把走过的距离交给 V3。固定误差在相减时抵消。起点与原点最多相差 5 厘米，这部分误差仍会保留。评测始终对准世界坐标里的同一个目标。</p>
-<p style="margin-top:12px">如果误差随时间增长，起步时的读数无法解释后来的漂移。在每秒多报 2.5 厘米的条件下，两个版本都提前停步，<strong>各有 100 次失败</strong>。</p></div>
+<p style="margin-top:12px">如果误差随时间增长，起步时的读数无法解释后来的漂移。每秒多报 2.5 厘米时，<strong>V3 通过 {totals['drift', 'V3']}/100，V4 通过 {totals['drift', 'V4']}/100</strong>。</p></div>
 <div><h3>通过次数与终点误差中位数</h3>
 <table class="offset-table"><thead><tr><th>世界坐标 X</th><th>V3 原读数</th><th>V4 减起点</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table>
@@ -270,7 +271,7 @@ td{width:20%}th,td{padding:7px 2px}.controls button{padding:3px 8px}#range{margi
 </div>
 <p class="sub">以上为冻结策略后，在同一批随机场景中的主测试通过次数。V1 只用于开发。主测试的预设目标为至少 90%。</p>
 <p style="margin-top:16px">从 V2 到 V3，终点距离误差的中位数从 <strong>$v2dist 厘米</strong>变为 <strong>$v3dist 厘米</strong>。有 $delta 组由失败转为通过，$lost 组由通过转为失败。</p>
-<a href="#offset" class="anchor-link">定位多报 15 厘米后，V4 如何从 0 次通过恢复到 100 次？ ↓</a>
+<a href="#offset" class="anchor-link">定位多报 15 厘米后，V4 如何纠偏？ ↓</a>
 </div>$video
 </section>
 <section>
