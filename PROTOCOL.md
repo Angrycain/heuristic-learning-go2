@@ -46,3 +46,13 @@ at z=0.321 m. Start from rest.
 
 The physical challenge requires separate real evidence and a new predeclared hardware
 protocol. Simulation scores cannot be counted as physical trials or zero-shot transfer.
+
+### Additional comparison specified before the draw
+
+After development, V3 is the final controller. In addition to the V0 vs V3 primary
+comparison, report V2 in all the same cases. V2 already has the improved gait,
+velocity compensation and calibrated travel. It isolates how much V3 gains over
+that stronger timed baseline. Report all three versions separately in both sets.
+Save 250 Hz pose and horizontal velocity for every run and full torques and states
+for the first case. An invalid rollout stops evaluation with an error. Do not
+replace the seed or report a partial run as a complete experiment.
