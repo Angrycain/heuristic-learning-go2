@@ -1,0 +1,7 @@
+{
+  "python": "3.12.3",
+  "system": "Darwin",
+  "arch": "arm64",
+  "mujoco": "4.2.0",
+  "numpy": "2.2.4"
+}
