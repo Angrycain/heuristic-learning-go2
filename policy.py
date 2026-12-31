@@ -67,4 +67,11 @@ class V1:
         return self.track(obs, self.feet(obs, .45, envelope))
 
 
-POLICIES = {"V0": V0, "V1": V1}
+class V2(V1):
+    """Calibrate speed and duration, still with no pose feedback."""
+    def __call__(self, obs):
+        envelope = clamp(min(obs.t - .5, 7.7 - obs.t)/.35, 0., 1.)
+        return self.track(obs, self.feet(obs, .62, envelope))
+
+
+POLICIES = {"V0": V0, "V1": V1, "V2": V2}
